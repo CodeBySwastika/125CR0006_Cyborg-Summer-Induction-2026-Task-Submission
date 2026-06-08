@@ -1,79 +1,123 @@
 import cv2
 import numpy as np
 import glob
+import os
 
 def localize_bot():
     """
     Task 2A: Camera Calibration and ArUco Pose Estimation
     """
-    # Initialize the output dictionary with exact keys required by the evaluator
     result = {
         "camera_matrix_trace": 0.0,
         "markers": {}
     }
 
+    # Get the directory where script2a.py lives — all paths relative to this
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
     # ==========================================
     # STEP 1: Camera Calibration
     # ==========================================
-    # TODO: Define the real-world 3D coordinates for the checkerboard corners (9x6 grid, 2.5cm square size)
-    
-    # TODO: Use glob to read all images from the 'calibration_images' folder
-    
-    # TODO: Loop through the images, convert to grayscale, and use cv2.findChessboardCorners()
-    
-    # TODO: Use cv2.calibrateCamera() to calculate the camera matrix (mtx) and distortion coefficients (dist)
-    
-    # TODO: Calculate the trace of the camera matrix (sum of the main diagonal elements)
-    # result["camera_matrix_trace"] = round(trace_value, 2)
+    CHECKERBOARD = (9, 6)
+    square_size = 2.5  # cm
 
+    objp = np.zeros((CHECKERBOARD[0] * CHECKERBOARD[1], 3), np.float32)
+    objp[:, :2] = np.mgrid[0:CHECKERBOARD[0], 0:CHECKERBOARD[1]].T.reshape(-1, 2)
+    objp *= square_size
+
+    obj_points = []
+    img_points = []
+
+    calib_dir = os.path.join(BASE_DIR, 'calibration_images')
+    images = sorted(glob.glob(os.path.join(calib_dir, '*.png')) +
+                    glob.glob(os.path.join(calib_dir, '*.jpg')))
+
+    gray_shape = None
+    for fname in images:
+        img = cv2.imread(fname)
+        if img is None:
+            continue
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        gray_shape = gray.shape
+
+        ret, corners = cv2.findChessboardCorners(gray, CHECKERBOARD, None)
+        if ret:
+            criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.001)
+            corners_refined = cv2.cornerSubPix(gray, corners, (11, 11), (-1, -1), criteria)
+            obj_points.append(objp)
+            img_points.append(corners_refined)
+
+    ret, mtx, dist, rvecs, tvecs = cv2.calibrateCamera(
+        obj_points, img_points, gray_shape[::-1], None, None
+    )
+
+    trace_value = float(mtx[0, 0] + mtx[1, 1] + mtx[2, 2])
+    result["camera_matrix_trace"] = round(trace_value, 2)
 
     # ==========================================
     # STEP 2: Image Undistortion
     # ==========================================
-    # TODO: Read the target image 'test_images/test_arena.png'
-    
-    # TODO: Use cv2.undistort() with your calculated mtx and dist to fix the image
+    test_img_path = os.path.join(BASE_DIR, 'test_images', 'test_arena.jpg')
+    test_img = cv2.imread(test_img_path)
 
+    h, w = test_img.shape[:2]
+    new_mtx, roi = cv2.getOptimalNewCameraMatrix(mtx, dist, (w, h), 1, (w, h))
+    undistorted = cv2.undistort(test_img, mtx, dist, None, new_mtx)
 
     # ==========================================
     # STEP 3: ArUco Detection & Pose Estimation
     # ==========================================
-    # TODO: Initialize the ArUco detector for DICT_4X4_50
-    
-    # TODO: Detect markers in the UNDISTORTED image
-    
-    # TODO: For each detected marker, use cv2.solvePnP() to estimate its pose
-    # Hint: You need the real-world 3D coordinates of the marker corners (Marker size is 5.0 cm)
-    
-    # TODO: Extract the z-distance and x-offset from the translation vector (tvec)
-    # Populate the result dictionary in the format: result["markers"]["id_<num>"] = {"distance_z": <val>, "x_offset": <val>}
+    aruco_dict = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
+    aruco_params = cv2.aruco.DetectorParameters()
+    detector = cv2.aruco.ArucoDetector(aruco_dict, aruco_params)
 
+    corners, ids, rejected = detector.detectMarkers(undistorted)
+
+    if ids is not None:
+        marker_size = 5.0  # cm
+        half = marker_size / 2.0
+
+        marker_obj_pts = np.array([
+            [-half,  half, 0],
+            [ half,  half, 0],
+            [ half, -half, 0],
+            [-half, -half, 0]
+        ], dtype=np.float32)
+
+        for i, marker_id in enumerate(ids.flatten()):
+            img_pts = corners[i][0].astype(np.float32)
+
+            success, rvec, tvec = cv2.solvePnP(
+                marker_obj_pts,
+                img_pts,
+                new_mtx,
+                dist,
+                flags=cv2.SOLVEPNP_IPPE_SQUARE
+            )
+
+            if success:
+                x_offset = round(float(tvec[0][0]), 1)
+                distance_z = round(float(tvec[2][0]), 1)
+
+                result["markers"][f"id_{marker_id}"] = {
+                    "distance_z": distance_z,
+                    "x_offset": x_offset
+                }
 
     # ==========================================
-    # SORT MARKERS BY ARUCO ID
+    # SORT MARKERS BY ARUCO ID (descending)
     # ==========================================
     result["markers"] = dict(
-
         sorted(
-
             result["markers"].items(),
-
-            key=lambda item: int(
-                item[0].split("_")[1]
-            ),
+            key=lambda item: int(item[0].split("_")[1]),
             reverse=True
         )
-
     )
-
-    # ==========================================
-    # RETURN FINAL OUTPUT
-    # ==========================================
 
     return result
 
 if __name__ == "__main__":
-    # Test your function
     output = localize_bot()
     print("Task 2A Output:")
     print(output)

@@ -4,22 +4,10 @@ import os
 from script import analyze_video
 
 # ==========================================
-# BASE DIRECTORY
+# VIDEO PATH  (direct full path — no joining needed)
 # ==========================================
 
-BASE_DIR = os.path.dirname(
-    os.path.abspath(__file__)
-)
-
-# ==========================================
-# VIDEO PATH
-# ==========================================
-
-video_path = os.path.join(
-    BASE_DIR,
-    "Test_videos",
-    "arena_video_1.mp4"
-)
+video_path = "/home/swastika/Documents/VS CODE/Cyborg task/Cyborg-Summer-Induction-2026/Task1/Task1A/Task1A-b/Test_videos/arena_video_2.mp4"
 
 # ==========================================
 # RUN STUDENT SCRIPT

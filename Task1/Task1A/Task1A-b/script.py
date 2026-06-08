@@ -41,17 +41,16 @@ def analyze_video(video_path):
     # FRAME DIMENSIONS
     # ==========================================
 
-    WIDTH = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+    WIDTH  = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     HEIGHT = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
 
     # ==========================================
     # COLLISION FLAGS
     # ==========================================
 
-    left_collision = False
-    right_collision = False
-
-    top_collision = False
+    left_collision   = False
+    right_collision  = False
+    top_collision    = False
     bottom_collision = False
 
     # ==========================================
@@ -104,40 +103,91 @@ def analyze_video(video_path):
         # WRITE YOUR LOGIC BELOW
         # ==========================================
 
-        '''
-        Suggested Steps:
+        # ------------------------------------------
+        # STEP 1: Find the largest contour
+        # Among all green blobs detected, the largest
+        # one is our target (the green payload).
+        # ------------------------------------------
 
-        1. Find the largest contour
-        2. Ignore very small contours
-        3. Compute contour centroid
-        4. Detect wall collisions
-        5. Count:
-           - top wall hits
-           - bottom wall hits
-           - left wall hits
-           - right wall hits
+        if not contours:
+            continue   # no green detected this frame — skip
 
-        '''
+        largest_contour = max(contours, key=cv2.contourArea)
 
-        # ==========================================
-        # HINT FOR WALL DETECTION
-        # ==========================================
+        # ------------------------------------------
+        # STEP 2: Ignore very small contours
+        # Small blobs are noise or reflections.
+        # Only process if area > 300 px².
+        # ------------------------------------------
 
-        '''
-        Example:
+        if cv2.contourArea(largest_contour) < 300:
+            continue
 
+        # ------------------------------------------
+        # STEP 3: Compute contour centroid
+        # Image moments give us the "centre of mass"
+        # of the contour.
+        #   m00 = area
+        #   m10 = sum of x positions
+        #   m01 = sum of y positions
+        # centroid = (m10/m00 , m01/m00)
+        # ------------------------------------------
+
+        M = cv2.moments(largest_contour)
+
+        if M["m00"] == 0:
+            continue   # degenerate contour
+
+        cx = int(M["m10"] / M["m00"])   # centroid x (column)
+        cy = int(M["m01"] / M["m00"])   # centroid y (row)
+
+        # ------------------------------------------
+        # STEP 4 & 5: Detect wall collisions
+        #
+        # State-machine (rising-edge) approach:
+        #   - Each collision FLAG starts as False.
+        #   - When the ball enters a wall zone
+        #     (flag goes False → True) we count +1.
+        #   - While it stays in the zone the flag
+        #     remains True so we don't double-count.
+        #   - When it leaves the zone, flag → False,
+        #     ready for the next collision.
+        #
+        # Wall zone = within wall_threshold pixels
+        # of that edge.
+        # ------------------------------------------
+
+        # ── LEFT WALL ─────────────────────────────
         if cx <= wall_threshold:
-            # Left wall touched
+            if not left_collision:              # just entered → count it
+                result["left_wall_hits"] += 1
+                left_collision = True           # stay True while inside zone
+        else:
+            left_collision = False              # exited zone → reset flag
 
+        # ── RIGHT WALL ────────────────────────────
         if cx >= WIDTH - wall_threshold:
-            # Right wall touched
+            if not right_collision:
+                result["right_wall_hits"] += 1
+                right_collision = True
+        else:
+            right_collision = False
 
+        # ── TOP WALL ──────────────────────────────
         if cy <= wall_threshold:
-            # Top wall touched
+            if not top_collision:
+                result["top_wall_hits"] += 1
+                top_collision = True
+        else:
+            top_collision = False
 
+        # ── BOTTOM WALL ───────────────────────────
         if cy >= HEIGHT - wall_threshold:
-            # Bottom wall touched
-        '''
+            if not bottom_collision:
+                result["bottom_wall_hits"] += 1
+                bottom_collision = True
+        else:
+            bottom_collision = False
 
     # ==========================================
     # RELEASE VIDEO
@@ -146,4 +196,3 @@ def analyze_video(video_path):
     cap.release()
 
     return result
-
